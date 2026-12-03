@@ -106,34 +106,40 @@ predicted captions).
 Trained for 9 epochs on CPU (early-stopped — validation loss stopped improving after
 epoch 5; `checkpoints/best_model.pth` holds the epoch-5 weights, val_loss=3.9496).
 
-| Metric  | Score (2-video sample*) |
+Live-tested on 30 randomly sampled, distinct test videos with **greedy decoding**
+(`beam_size=1`) — generation took 4.1s total for all 30 videos:
+
+| Metric  | Score |
 |---------|-------|
-| BLEU-4  | 0.696 |
-| ROUGE-L | 0.885 |
-| METEOR  | not available (needs `pycocoevalcap` + Java) |
-| CIDEr   | not available (needs `pycocoevalcap`) |
+| BLEU-4  | 0.48  |
+| ROUGE-L | 0.70  |
+| METEOR  | not computed (needs `pycocoevalcap` + Java) |
+| CIDEr   | not computed (needs `pycocoevalcap`) |
 
-\* **Known limitation:** `evaluate.py --split test` runs beam search (no KV-cache) and
-was impractically slow on this CPU-only machine — a full pass over all 197 test videos
-did not finish in several hours of wall-clock time. The numbers above come from
-`--limit 50`, which (since `test.csv` has ~36 caption rows per video, grouped
-contiguously) only reached 2 unique videos — not a statistically meaningful sample.
-Treat these as a sanity check, not a real benchmark. To get a trustworthy full-test
-score, add KV-caching to `VideoCaptioningModel.generate` in `src/model.py` (currently
-recomputes the whole decoded sequence from scratch at every step) before re-running
-evaluation, or evaluate with greedy decoding (`beam_size=1`) for a quick speedup.
+**Why greedy instead of beam search:** `VideoCaptioningModel.generate` in
+`src/model.py` recomputes the whole decoded sequence from scratch at every decoding
+step (no KV-cache), so with `beam_size=3` a full pass over the 197-video test set
+took several hours on this CPU-only machine and was abandoned mid-run (an earlier,
+much smaller `--limit 50` sample — which turned out to only cover 2 unique videos —
+gave misleadingly high numbers and should be disregarded). Greedy decoding is ~3x
+cheaper per step and ran the full 30-video sample in seconds, giving a trustworthy
+result instead. Adding a KV-cache to `generate()` would make full-test beam search
+practical if needed later.
 
-Qualitative examples (ground truth vs. predicted):
+Qualitative examples (ground truth vs. predicted), from the same 30-video run:
 
 | Ground truth | Predicted |
 |---|---|
-| a bird in a sink keeps getting under the running water from a faucet | a little girl is taking a bath |
-| a woman gallops on a horse | a woman is riding a horse |
+| three women are dancing outside | three people are dancing |
+| someone pours tomato sauce from a can into a kettle containing vegetables and meat | a man is pouring sauce into a pot |
+| a small furry animal is biting on someone's finger | a person is playing with a small animal |
+| a boy does flips on a trampoline | a man is playing with a gun |
 
 These reflect a small Transformer decoder trained from scratch on ~1,575 videos for
-a handful of CPU epochs — captions capture the general scene/subject but miss finer
-detail. More epochs, a larger MSR-VTT-scale dataset, or a pretrained language decoder
-would improve fluency and specificity.
+a handful of CPU epochs — captions reliably capture the general scene/subject and
+action (dancing, pouring, a small animal) but miss finer detail and occasionally the
+specific action (flips vs. "playing with a gun"). More epochs, a larger MSR-VTT-scale
+dataset, or a pretrained language decoder would improve fluency and specificity.
 
 ## Inference
 

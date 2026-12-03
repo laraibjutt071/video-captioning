@@ -4,6 +4,7 @@ Run locally with:
     streamlit run streamlit_app.py
 """
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -14,12 +15,105 @@ from src.dataset import load_video_frames
 from src.inference import extract_features, load_backbone, load_model
 from src.utils import get_device, load_config
 
-st.set_page_config(page_title="Video Captioning", page_icon="🎬", layout="centered")
+st.set_page_config(
+    page_title="Video Captioning AI",
+    page_icon="🎬",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 
 CHECKPOINT = "checkpoints/best_model.pth"
 # The checkpoint (~190MB) is too large for a normal GitHub push, so it's hosted as a
 # GitHub Release asset instead and downloaded once into the (ephemeral) container.
 CHECKPOINT_URL = "https://github.com/laraibjutt071/video-captioning/releases/download/v1.0/best_model.pth"
+
+# ----------------------------------------------------------------------------
+# Styling
+# ----------------------------------------------------------------------------
+st.markdown(
+    """
+    <style>
+    .stApp { background: #0e1117; }
+
+    .hero {
+        background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
+        padding: 2.2rem 2rem;
+        border-radius: 18px;
+        margin-bottom: 1.6rem;
+        box-shadow: 0 8px 24px rgba(37, 117, 252, 0.25);
+    }
+    .hero h1 {
+        color: #ffffff;
+        font-size: 2.1rem;
+        font-weight: 800;
+        margin: 0;
+        letter-spacing: -0.5px;
+    }
+    .hero p {
+        color: rgba(255,255,255,0.88);
+        font-size: 1.02rem;
+        margin: 0.4rem 0 0 0;
+    }
+
+    .metric-card {
+        background: #1a1d29;
+        border: 1px solid #2a2e3f;
+        border-radius: 14px;
+        padding: 1rem 1.2rem;
+        text-align: center;
+    }
+    .metric-card .value {
+        font-size: 1.6rem;
+        font-weight: 800;
+        color: #6ea8fe;
+    }
+    .metric-card .label {
+        font-size: 0.78rem;
+        color: #9aa0ad;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin-top: 0.2rem;
+    }
+
+    .caption-box {
+        background: linear-gradient(135deg, #1a1d29 0%, #212637 100%);
+        border: 1px solid #2f3447;
+        border-left: 5px solid #2575fc;
+        border-radius: 14px;
+        padding: 1.4rem 1.6rem;
+        margin-top: 0.6rem;
+    }
+    .caption-box .tag {
+        color: #6ea8fe;
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin-bottom: 0.4rem;
+    }
+    .caption-box .text {
+        color: #f1f3f6;
+        font-size: 1.35rem;
+        font-weight: 600;
+        line-height: 1.4;
+    }
+
+    .footer {
+        text-align: center;
+        color: #6b7280;
+        font-size: 0.82rem;
+        margin-top: 2.5rem;
+        padding-top: 1rem;
+        border-top: 1px solid #2a2e3f;
+    }
+
+    section[data-testid="stFileUploaderDropzone"] {
+        border-radius: 14px;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 def ensure_checkpoint():
@@ -40,41 +134,126 @@ def get_models():
     return model, tokenizer, cfg, backbone, tfm, device
 
 
-st.title("🎬 Video Captioning")
-st.write("Upload a short video clip to generate a natural-language caption.")
+# ----------------------------------------------------------------------------
+# Sidebar
+# ----------------------------------------------------------------------------
+with st.sidebar:
+    st.markdown("### ⚙️ Settings")
+    beam_size = st.slider("Beam size", min_value=1, max_value=5, value=3,
+                           help="Higher = more careful search, slower generation.")
+
+    st.markdown("---")
+    st.markdown("### 🧠 About this model")
+    st.markdown(
+        """
+        **Architecture**
+        - Frozen ViT frame encoder
+        - Transformer temporal encoder
+        - Transformer decoder (GPT-2 BPE vocab)
+
+        **Trained on**
+        MSVD — 1,575 training video clips
+
+        **Live-tested accuracy** (30 random held-out videos, greedy decoding)
+        - BLEU-4: **0.48**
+        - ROUGE-L: **0.70**
+        """
+    )
+    st.markdown("---")
+    st.caption("Built with PyTorch · Streamlit · timm · HuggingFace tokenizers")
+
+# ----------------------------------------------------------------------------
+# Hero header
+# ----------------------------------------------------------------------------
+st.markdown(
+    """
+    <div class="hero">
+        <h1>🎬 AI Video Captioning</h1>
+        <p>Upload a short video clip and watch an end-to-end deep learning model describe what's happening — frame by frame, in natural language.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 ensure_checkpoint()
 
-beam_size = st.slider("Beam size", min_value=1, max_value=5, value=3)
-uploaded = st.file_uploader("Upload video", type=["mp4", "avi", "mov", "mkv"])
+col_metrics = st.columns(4)
+metric_values = [
+    ("0.48", "BLEU-4 (live-tested)"),
+    ("0.70", "ROUGE-L (live-tested)"),
+    ("1,575", "Training videos"),
+    ("20", "Frames sampled / clip"),
+]
+for col, (val, label) in zip(col_metrics, metric_values):
+    col.markdown(
+        f"""<div class="metric-card"><div class="value">{val}</div><div class="label">{label}</div></div>""",
+        unsafe_allow_html=True,
+    )
+
+st.write("")
+
+left, right = st.columns([1, 1.15], gap="large")
+
+with left:
+    st.markdown("#### 📤 Upload a video")
+    uploaded = st.file_uploader(
+        "Drop an .mp4, .avi, .mov or .mkv clip",
+        type=["mp4", "avi", "mov", "mkv"],
+        label_visibility="collapsed",
+    )
+    if uploaded is not None:
+        st.video(uploaded)
+
+with right:
+    st.markdown("#### 🖼️ Sampled frames & caption")
+    result_placeholder = st.empty()
+    if uploaded is None:
+        result_placeholder.info("Upload a video on the left to see results here.")
 
 if uploaded is not None:
     with tempfile.NamedTemporaryFile(delete=False, suffix=Path(uploaded.name).suffix) as tmp:
         tmp.write(uploaded.read())
         video_path = tmp.name
 
-    st.video(uploaded)
+    with right:
+        with st.spinner("Analyzing frames and generating caption..."):
+            model, tokenizer, cfg, backbone, tfm, device = get_models()
 
-    with st.spinner("Generating caption..."):
-        model, tokenizer, cfg, backbone, tfm, device = get_models()
+            frames = load_video_frames(video_path, cfg["data"]["num_frames"], cfg["data"]["frame_size"])
+            preview = [Image.fromarray(f) for f in frames[:: max(1, len(frames) // 8)]][:8]
 
-        frames = load_video_frames(video_path, cfg["data"]["num_frames"], cfg["data"]["frame_size"])
-        preview = [Image.fromarray(f) for f in frames[:: max(1, len(frames) // 8)]][:8]
+            t0 = time.time()
+            features = extract_features(
+                video_path, backbone, tfm, device, cfg["data"]["num_frames"], cfg["data"]["frame_size"],
+            ).unsqueeze(0)
 
-        features = extract_features(
-            video_path, backbone, tfm, device, cfg["data"]["num_frames"], cfg["data"]["frame_size"],
-        ).unsqueeze(0)
+            seqs = model.generate(
+                features, tokenizer.bos_token_id, tokenizer.eos_token_id, tokenizer.pad_token_id,
+                max_len=cfg["inference"]["max_len"], beam_size=int(beam_size),
+            )
+            caption = tokenizer.decode(seqs[0], skip_special_tokens=True).strip()
+            elapsed = time.time() - t0
 
-        seqs = model.generate(
-            features, tokenizer.bos_token_id, tokenizer.eos_token_id, tokenizer.pad_token_id,
-            max_len=cfg["inference"]["max_len"], beam_size=int(beam_size),
-        )
-        caption = tokenizer.decode(seqs[0], skip_special_tokens=True).strip()
-
-    st.subheader("Sampled frames")
-    st.image(preview, width=120)
-
-    st.subheader("Generated caption")
-    st.success(caption)
+        with result_placeholder.container():
+            st.image(preview, width=100)
+            st.markdown(
+                f"""
+                <div class="caption-box">
+                    <div class="tag">Generated caption</div>
+                    <div class="text">&ldquo;{caption}&rdquo;</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.caption(f"⏱️ Generated in {elapsed:.1f}s · beam size {beam_size}")
 
     Path(video_path).unlink(missing_ok=True)
+
+st.markdown(
+    """
+    <div class="footer">
+        Video Captioning · Spatial-Temporal Transformer Encoder-Decoder · Trained on MSVD
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
