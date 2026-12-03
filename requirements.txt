@@ -1,8 +1,10 @@
 # CPU-only build: on this machine a Windows Application Control policy blocks
 # native DLLs shipped in the CUDA-enabled wheel (e.g. shm.dll). If your machine
 # allows it, swap to `--index-url https://download.pytorch.org/whl/cu121` for GPU.
-torch==2.4.1
-torchvision==0.19.1
+# torch>=2.6 is required for current `transformers` to keep its torch backend
+# enabled (used by the pretrained BLIP / video-captioning models).
+torch>=2.6
+torchvision>=0.21
 timm>=0.9.16
 transformers>=4.40.0
 opencv-python-headless>=4.9.0.80

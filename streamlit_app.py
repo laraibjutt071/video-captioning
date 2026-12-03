@@ -14,6 +14,7 @@ from PIL import Image
 from src.dataset import load_video_frames
 from src.inference import extract_features, load_backbone, load_model
 from src.utils import get_device, load_config
+from src.video_llm_caption import caption_video as video_model_caption
 
 st.set_page_config(
     page_title="Video Captioning AI",
@@ -83,6 +84,10 @@ st.markdown(
         padding: 1.4rem 1.6rem;
         margin-top: 0.6rem;
     }
+    .caption-box.secondary {
+        border-left: 5px solid #6b7280;
+        opacity: 0.92;
+    }
     .caption-box .tag {
         color: #6ea8fe;
         font-size: 0.75rem;
@@ -91,12 +96,14 @@ st.markdown(
         letter-spacing: 0.08em;
         margin-bottom: 0.4rem;
     }
+    .caption-box.secondary .tag { color: #9aa0ad; }
     .caption-box .text {
         color: #f1f3f6;
         font-size: 1.35rem;
         font-weight: 600;
         line-height: 1.4;
     }
+    .caption-box.secondary .text { font-size: 1.1rem; font-weight: 500; }
 
     .footer {
         text-align: center;
@@ -125,8 +132,8 @@ def ensure_checkpoint():
         urllib.request.urlretrieve(CHECKPOINT_URL, path)
 
 
-@st.cache_resource(show_spinner="Loading model...")
-def get_models():
+@st.cache_resource(show_spinner="Loading our custom MSVD model...")
+def get_custom_model():
     cfg = load_config("configs/config.yaml")
     device = get_device(cfg["device"])
     model, tokenizer, cfg = load_model(CHECKPOINT, device)
@@ -139,28 +146,32 @@ def get_models():
 # ----------------------------------------------------------------------------
 with st.sidebar:
     st.markdown("### ⚙️ Settings")
-    beam_size = st.slider("Beam size", min_value=1, max_value=5, value=3,
-                           help="Higher = more careful search, slower generation.")
+    show_comparison = st.checkbox(
+        "Also show our custom MSVD model's caption",
+        value=False,
+        help="Loads a second, smaller model trained from scratch on MSVD, for comparison. "
+             "Adds a one-time checkpoint download + extra load time.",
+    )
+    beam_size = st.slider("Custom-model beam size", min_value=1, max_value=5, value=3,
+                           disabled=not show_comparison)
 
     st.markdown("---")
-    st.markdown("### 🧠 About this model")
+    st.markdown("### 🧠 About the models")
     st.markdown(
         """
-        **Architecture**
-        - Frozen ViT frame encoder
-        - Transformer temporal encoder
-        - Transformer decoder (GPT-2 BPE vocab)
+        **Primary — pretrained video captioner**
+        TimeSformer visual encoder + GPT-2 decoder, fine-tuned end-to-end on
+        MSR-VTT (hundreds of thousands of video-caption pairs). Understands
+        motion across frames, not just a single image.
 
-        **Trained on**
-        MSVD — 1,575 training video clips
-
-        **Live-tested accuracy** (30 random held-out videos, greedy decoding)
-        - BLEU-4: **0.48**
-        - ROUGE-L: **0.70**
+        **Secondary (optional) — our own model**
+        Frozen ViT encoder + Transformer temporal encoder + Transformer decoder,
+        trained from scratch on 1,575 MSVD clips.
+        Live-tested: BLEU-4 0.48, ROUGE-L 0.70.
         """
     )
     st.markdown("---")
-    st.caption("Built with PyTorch · Streamlit · timm · HuggingFace tokenizers")
+    st.caption("Built with PyTorch · Streamlit · HuggingFace Transformers · timm")
 
 # ----------------------------------------------------------------------------
 # Hero header
@@ -169,20 +180,18 @@ st.markdown(
     """
     <div class="hero">
         <h1>🎬 AI Video Captioning</h1>
-        <p>Upload a short video clip and watch an end-to-end deep learning model describe what's happening — frame by frame, in natural language.</p>
+        <p>Upload a short video clip and watch a deep learning model describe what's happening — understanding motion across frames, not just a single picture.</p>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-ensure_checkpoint()
-
 col_metrics = st.columns(4)
 metric_values = [
-    ("0.48", "BLEU-4 (live-tested)"),
-    ("0.70", "ROUGE-L (live-tested)"),
-    ("1,575", "Training videos"),
-    ("20", "Frames sampled / clip"),
+    ("MSR-VTT", "Pretraining dataset"),
+    ("Video", "Understands motion, not just frames"),
+    ("1,575", "Our own model's training videos"),
+    ("8-20", "Frames analyzed per clip"),
 ]
 for col, (val, label) in zip(col_metrics, metric_values):
     col.markdown(
@@ -216,43 +225,63 @@ if uploaded is not None:
         video_path = tmp.name
 
     with right:
-        with st.spinner("Analyzing frames and generating caption..."):
-            model, tokenizer, cfg, backbone, tfm, device = get_models()
-
-            frames = load_video_frames(video_path, cfg["data"]["num_frames"], cfg["data"]["frame_size"])
-            preview = [Image.fromarray(f) for f in frames[:: max(1, len(frames) // 8)]][:8]
+        with st.spinner("Analyzing motion across frames and generating caption..."):
+            device = get_device(load_config()["device"])
 
             t0 = time.time()
-            features = extract_features(
-                video_path, backbone, tfm, device, cfg["data"]["num_frames"], cfg["data"]["frame_size"],
-            ).unsqueeze(0)
+            primary_caption = video_model_caption(video_path, device)
+            primary_elapsed = time.time() - t0
 
-            seqs = model.generate(
-                features, tokenizer.bos_token_id, tokenizer.eos_token_id, tokenizer.pad_token_id,
-                max_len=cfg["inference"]["max_len"], beam_size=int(beam_size),
-            )
-            caption = tokenizer.decode(seqs[0], skip_special_tokens=True).strip()
-            elapsed = time.time() - t0
+            secondary_caption, secondary_elapsed = None, None
+            if show_comparison:
+                ensure_checkpoint()
+                model, tokenizer, cfg, backbone, tfm, custom_device = get_custom_model()
+                t1 = time.time()
+                features = extract_features(
+                    video_path, backbone, tfm, custom_device,
+                    cfg["data"]["num_frames"], cfg["data"]["frame_size"],
+                ).unsqueeze(0)
+                seqs = model.generate(
+                    features, tokenizer.bos_token_id, tokenizer.eos_token_id, tokenizer.pad_token_id,
+                    max_len=cfg["inference"]["max_len"], beam_size=int(beam_size),
+                )
+                secondary_caption = tokenizer.decode(seqs[0], skip_special_tokens=True).strip()
+                secondary_elapsed = time.time() - t1
+
+            frames = load_video_frames(video_path, 8, 224)
+            preview = [Image.fromarray(f) for f in frames]
 
         with result_placeholder.container():
-            st.image(preview, width=100)
+            st.image(preview, width=90)
             st.markdown(
                 f"""
                 <div class="caption-box">
-                    <div class="tag">Generated caption</div>
-                    <div class="text">&ldquo;{caption}&rdquo;</div>
+                    <div class="tag">🏆 Video model (recommended)</div>
+                    <div class="text">&ldquo;{primary_caption}&rdquo;</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            st.caption(f"⏱️ Generated in {elapsed:.1f}s · beam size {beam_size}")
+            st.caption(f"⏱️ {primary_elapsed:.1f}s")
+
+            if secondary_caption is not None:
+                st.markdown(
+                    f"""
+                    <div class="caption-box secondary">
+                        <div class="tag">Our custom MSVD model</div>
+                        <div class="text">&ldquo;{secondary_caption}&rdquo;</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                st.caption(f"⏱️ {secondary_elapsed:.1f}s · beam size {beam_size}")
 
     Path(video_path).unlink(missing_ok=True)
 
 st.markdown(
     """
     <div class="footer">
-        Video Captioning · Spatial-Temporal Transformer Encoder-Decoder · Trained on MSVD
+        Video Captioning · Pretrained TimeSformer+GPT2 video captioner, with an optional from-scratch Transformer encoder-decoder trained on MSVD
     </div>
     """,
     unsafe_allow_html=True,

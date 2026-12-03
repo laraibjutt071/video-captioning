@@ -1,9 +1,48 @@
 # Video Captioning
 
-An end-to-end video captioning system: a frozen Vision Transformer extracts per-frame
-embeddings, a Transformer temporal encoder fuses them across time, and a Transformer
-decoder generates natural-language captions autoregressively. Trained on MSVD
-(Microsoft Video Description Corpus).
+An end-to-end video captioning system. The deployed app (`streamlit_app.py`) uses a
+**pretrained video captioning model** (TimeSformer + GPT-2, fine-tuned on MSR-VTT) as
+its primary caption source, with an optional side-by-side comparison against our own
+**from-scratch model** (frozen ViT encoder → Transformer temporal encoder →
+Transformer decoder, trained on MSVD). See "Why two models?" below for why the
+pretrained one is more accurate in practice, and what our own model still
+demonstrates.
+
+**On accuracy:** no video captioning model — including state-of-the-art ones — is
+100% accurate. A clip can usually be described correctly in several different ways,
+and models occasionally misjudge fine detail (an object, a count, a gender) even when
+they get the overall scene and action right. What's below is a transparent, honestly
+live-tested comparison, not a claim of perfection.
+
+## Why two models?
+
+Our own small model was trained from scratch on only 1,575 MSVD clips for a handful
+of CPU epochs — it tends to get the general subject/action right but misses detail,
+and is a good demonstration of the full pipeline (feature extraction → temporal
+encoder → decoder → beam search) built for this project. To get genuinely more
+accurate captions, this project also integrates **transfer learning**: a model
+already pretrained on hundreds of thousands of real video-caption pairs
+(MSR-VTT), used as-is. Live comparison on 5 random test videos:
+
+| Ground truth | Our model | Pretrained BLIP (single frame) | Pretrained video model (recommended) |
+|---|---|---|---|
+| a boy does flips on a trampoline | a man is playing with a gun | a man is jumping on a tram... *(degenerate)* | **a man jumps on a trampoline and does a back flip** |
+| three women are dancing outside | three people are dancing | two men in white robes walking through a field | **a group of people are dancing in the middle of a field** |
+| baby/boy taking a bath under a faucet | a child is taking a shower | a young boy standing in front of a bathroom mirror | **a little boy is washing his hands in the bathroom** |
+| someone cuts stem off leaves, rolls, chops them | a woman is slicing some herbs | a person cutting a piece of carrot on a cutting board | a man is demonstrating how to make a vegetable salad |
+| a man emerges from a puddle of muddy water | a man is carrying a big fish | a man singing into a microphone in the dark | a woman is seen in the mud and a man is talking to her |
+
+Two clear findings:
+- **Single-frame models (BLIP) structurally can't capture motion/action** — they
+  only see one picture, so anything defined by movement (dancing, flips, emerging)
+  is often wrong even though object/scene detail can be good.
+- **A model pretrained on actual *video* data (`src/video_llm_caption.py`,
+  `Neleac/timesformer-gpt2-video-captioning`) does noticeably better** than both
+  single-frame captioning and our own from-scratch model, because it has already
+  seen motion patterns across a huge, diverse video dataset.
+
+`src/pretrained_caption.py` (BLIP, single-frame) is kept in the repo for reference/
+comparison but is not used by the app.
 
 ## Architecture
 
@@ -39,8 +78,11 @@ src/
   model.py                   Temporal encoder + Transformer decoder architecture
   train.py                   Training loop (AMP, grad clipping, checkpointing, early stopping, --resume)
   evaluate.py                 BLEU-4 / ROUGE-L / METEOR / CIDEr + sample predictions
-  inference.py                CLI: caption any new .mp4/.avi video
-app.py                      Gradio web demo
+  inference.py                CLI: caption any new .mp4/.avi video with our own model
+  video_llm_caption.py        CLI: caption any video with the pretrained video model (recommended)
+  pretrained_caption.py       CLI: caption any video with pretrained BLIP, single-frame (reference only)
+app.py                      Gradio web demo (our own model)
+streamlit_app.py             Streamlit web demo (pretrained video model + optional comparison) — the deployed app
 checkpoints/                 best_model.pth / last_model.pth
 logs/                        Training logs + evaluation metrics/samples
 ```
