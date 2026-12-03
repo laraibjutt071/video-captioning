@@ -1,0 +1,61 @@
+# ===== Video Captioning: Project Configuration =====
+
+paths:
+  raw_dir: "data/raw"
+  captions_dir: "data/raw_captions"        # MSVD video_corpus.csv (caption annotations)
+  videos_dir: "data/raw/YouTubeClips"      # extracted .avi / .mp4 clips
+  annotations_file: "data/processed/annotations.csv"  # video_id, caption
+  features_dir: "data/processed/features"  # cached frozen-encoder features (.pt per video)
+  splits_dir: "data/processed/splits"      # train.csv / val.csv / test.csv
+  vocab_file: "data/processed/vocab.json"
+  checkpoint_dir: "checkpoints"
+  log_dir: "logs"
+
+data:
+  dataset_name: "MSVD"
+  num_frames: 20            # frames sampled uniformly per video
+  frame_size: 224
+  max_caption_len: 30
+  min_word_freq: 2
+  train_split: 0.8
+  val_split: 0.1
+  test_split: 0.1
+  seed: 42
+
+encoder:
+  backbone: "vit_small_patch16_224.augreg_in21k"   # timm model name
+  pretrained: true
+  freeze: true              # backbone is frozen; features are precomputed/cached
+  embed_dim: 384             # must match backbone output dim
+  temporal_layers: 2
+  temporal_heads: 6
+  temporal_ff_dim: 1024
+  dropout: 0.1
+
+decoder:
+  type: "transformer"       # custom transformer decoder trained from scratch
+  d_model: 384
+  num_layers: 4
+  num_heads: 6
+  ff_dim: 1024
+  dropout: 0.1
+  tokenizer: "gpt2"          # use GPT-2 BPE for tokenization only (not pretrained weights)
+
+train:
+  batch_size: 64             # ~22 min/epoch on this CPU-only machine (see README benchmarks)
+  num_epochs: 15
+  lr: 3.0e-4
+  weight_decay: 0.01
+  warmup_steps: 500
+  grad_clip: 1.0
+  label_smoothing: 0.1
+  amp: true                  # mixed precision (auto-disabled on CPU-only devices)
+  early_stopping_patience: 4
+  num_workers: 2
+  log_every: 20
+
+inference:
+  beam_size: 3
+  max_len: 30
+
+device: "auto"               # auto | cuda | cpu

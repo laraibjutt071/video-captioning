@@ -1,0 +1,26 @@
+# CPU-only build: on this machine a Windows Application Control policy blocks
+# native DLLs shipped in the CUDA-enabled wheel (e.g. shm.dll). If your machine
+# allows it, swap to `--index-url https://download.pytorch.org/whl/cu121` for GPU.
+torch==2.4.1
+torchvision==0.19.1
+timm>=0.9.16
+transformers>=4.40.0
+opencv-python-headless>=4.9.0.80
+kaggle>=1.6.12
+nltk>=3.8.1
+evaluate>=0.4.1
+rouge-score>=0.1.2
+# pycocoevalcap (METEOR/CIDEr) is intentionally left out of this file: it needs a
+# git install + a local Java runtime, which is fragile on hosted/cloud builds (e.g.
+# Streamlit Community Cloud). Install it manually for local evaluation only:
+#   pip install git+https://github.com/salaniz/pycocoevalcap.git
+gradio>=4.26.0
+streamlit>=1.32.0
+pyyaml>=6.0.1
+tqdm>=4.66.2
+numpy>=1.26.4
+# Pinned to 2.2.2: newer pandas wheels can be blocked by Windows Application
+# Control / WDAC policies on locked-down machines (DLL load failure).
+pandas==2.2.2
+scikit-learn>=1.4.1.post1
+six
