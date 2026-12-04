@@ -15,6 +15,7 @@ from src.dataset import load_video_frames
 from src.inference import extract_features, load_backbone, load_model
 from src.utils import get_device, load_config
 from src.video_llm_caption import caption_video as video_model_caption
+from src.video_qa import answer_video
 
 st.set_page_config(
     page_title="Video Captioning AI",
@@ -183,6 +184,21 @@ st.markdown(
     }
     .caption-box.secondary .text { font-size: 1.08rem; font-weight: 600; color: #e5e7eb; }
 
+    /* ---------- Q&A card ---------- */
+    .caption-box.qa {
+        background: linear-gradient(145deg, rgba(245,158,11,0.12) 0%, rgba(20,22,32,0.6) 60%);
+        border: 1px solid rgba(245,158,11,0.4);
+        box-shadow: 0 16px 40px -18px rgba(245,158,11,0.35);
+    }
+    .caption-box.qa .tag { color: #fcd34d; background: rgba(245,158,11,0.16); }
+    .caption-box.qa .text { color: #fff7ed; font-size: 1.25rem; }
+    .caption-box.qa .question {
+        color: #9099ab;
+        font-size: 0.85rem;
+        font-weight: 500;
+        margin-bottom: 0.3rem;
+    }
+
     /* ---------- Section headers ---------- */
     .section-label {
         font-family: 'Sora', sans-serif;
@@ -327,63 +343,111 @@ with right:
         result_placeholder.info("Upload a video on the left to see results here.")
 
 if uploaded is not None:
-    with tempfile.NamedTemporaryFile(delete=False, suffix=Path(uploaded.name).suffix) as tmp:
-        tmp.write(uploaded.read())
-        video_path = tmp.name
+    file_id = f"{uploaded.name}:{uploaded.size}"
+    if st.session_state.get("file_id") != file_id:
+        # New upload: replace any previous temp file and reset cached results/answers.
+        old_path = st.session_state.get("video_path")
+        if old_path:
+            Path(old_path).unlink(missing_ok=True)
+        with tempfile.NamedTemporaryFile(delete=False, suffix=Path(uploaded.name).suffix) as tmp:
+            tmp.write(uploaded.read())
+            st.session_state["video_path"] = tmp.name
+        st.session_state["file_id"] = file_id
+        st.session_state.pop("primary_caption", None)
+        st.session_state.pop("secondary_caption", None)
+        st.session_state.pop("qa_answer", None)
+
+    video_path = st.session_state["video_path"]
 
     with right:
-        with st.spinner("Analyzing motion across frames and generating caption..."):
-            device = get_device(load_config()["device"])
+        if "primary_caption" not in st.session_state:
+            with st.spinner("Analyzing motion across frames and generating caption..."):
+                device = get_device(load_config()["device"])
 
-            t0 = time.time()
-            primary_caption = video_model_caption(video_path, device)
-            primary_elapsed = time.time() - t0
+                t0 = time.time()
+                st.session_state["primary_caption"] = video_model_caption(video_path, device)
+                st.session_state["primary_elapsed"] = time.time() - t0
 
-            secondary_caption, secondary_elapsed = None, None
-            if show_comparison:
-                ensure_checkpoint()
-                model, tokenizer, cfg, backbone, tfm, custom_device = get_custom_model()
-                t1 = time.time()
-                features = extract_features(
-                    video_path, backbone, tfm, custom_device,
-                    cfg["data"]["num_frames"], cfg["data"]["frame_size"],
-                ).unsqueeze(0)
-                seqs = model.generate(
-                    features, tokenizer.bos_token_id, tokenizer.eos_token_id, tokenizer.pad_token_id,
-                    max_len=cfg["inference"]["max_len"], beam_size=int(beam_size),
-                )
-                secondary_caption = tokenizer.decode(seqs[0], skip_special_tokens=True).strip()
-                secondary_elapsed = time.time() - t1
+                if show_comparison:
+                    ensure_checkpoint()
+                    model, tokenizer, cfg, backbone, tfm, custom_device = get_custom_model()
+                    t1 = time.time()
+                    features = extract_features(
+                        video_path, backbone, tfm, custom_device,
+                        cfg["data"]["num_frames"], cfg["data"]["frame_size"],
+                    ).unsqueeze(0)
+                    seqs = model.generate(
+                        features, tokenizer.bos_token_id, tokenizer.eos_token_id, tokenizer.pad_token_id,
+                        max_len=cfg["inference"]["max_len"], beam_size=int(beam_size),
+                    )
+                    st.session_state["secondary_caption"] = tokenizer.decode(
+                        seqs[0], skip_special_tokens=True).strip()
+                    st.session_state["secondary_elapsed"] = time.time() - t1
 
-            frames = load_video_frames(video_path, 8, 224)
-            preview = [Image.fromarray(f) for f in frames]
+                frames = load_video_frames(video_path, 8, 224)
+                st.session_state["preview_frames"] = [Image.fromarray(f) for f in frames]
 
         with result_placeholder.container():
-            st.image(preview, width=90)
+            st.image(st.session_state["preview_frames"], width=90)
             st.markdown(
                 f"""
                 <div class="caption-box">
                     <div class="tag">🏆 Video model (recommended)</div>
-                    <div class="text">&ldquo;{primary_caption}&rdquo;</div>
+                    <div class="text">&ldquo;{st.session_state['primary_caption']}&rdquo;</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            st.caption(f"⏱️ {primary_elapsed:.1f}s")
+            st.caption(f"⏱️ {st.session_state['primary_elapsed']:.1f}s")
 
-            if secondary_caption is not None:
+            if st.session_state.get("secondary_caption") is not None:
                 st.markdown(
                     f"""
                     <div class="caption-box secondary">
                         <div class="tag">Our custom MSVD model</div>
-                        <div class="text">&ldquo;{secondary_caption}&rdquo;</div>
+                        <div class="text">&ldquo;{st.session_state['secondary_caption']}&rdquo;</div>
                     </div>
                     """,
                     unsafe_allow_html=True,
                 )
-                st.caption(f"⏱️ {secondary_elapsed:.1f}s · beam size {beam_size}")
+                st.caption(f"⏱️ {st.session_state['secondary_elapsed']:.1f}s · beam size {beam_size}")
 
-    Path(video_path).unlink(missing_ok=True)
+    st.write("")
+    st.markdown('<div class="section-label">❓ Ask about people &amp; objects</div>', unsafe_allow_html=True)
+    st.caption(
+        "Ask a free-form question about who or what is in the video. Answered by a "
+        "pretrained visual question-answering model — good at actions and objects, "
+        "but (like any single model) can occasionally misjudge fine detail or counts."
+    )
+    qa_col1, qa_col2 = st.columns([4, 1])
+    question = qa_col1.text_input(
+        "Question", placeholder="e.g. What is the person holding?",
+        label_visibility="collapsed", key="qa_question",
+    )
+    ask_clicked = qa_col2.button("Ask", use_container_width=True)
+
+    if ask_clicked and question.strip():
+        with st.spinner("Looking at the video..."):
+            device = get_device(load_config()["device"])
+            cfg = load_config()
+            result = answer_video(
+                video_path, question.strip(), device,
+                num_frames=cfg["data"]["num_frames"], frame_size=cfg["data"]["frame_size"],
+            )
+            st.session_state["qa_answer"] = result["answer"]
+            st.session_state["qa_question_asked"] = question.strip()
+
+    if st.session_state.get("qa_answer"):
+        st.markdown(
+            f"""
+            <div class="caption-box qa">
+                <div class="tag">💬 Answer</div>
+                <div class="question">Q: {st.session_state['qa_question_asked']}</div>
+                <div class="text">{st.session_state['qa_answer']}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
 st.markdown(
     """

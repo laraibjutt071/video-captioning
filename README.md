@@ -81,6 +81,7 @@ src/
   inference.py                CLI: caption any new .mp4/.avi video with our own model
   video_llm_caption.py        CLI: caption any video with the pretrained video model (recommended)
   pretrained_caption.py       CLI: caption any video with pretrained BLIP, single-frame (reference only)
+  video_qa.py                 CLI/library: answer a free-form question about a video (pretrained BLIP-VQA)
 app.py                      Gradio web demo (our own model)
 streamlit_app.py             Streamlit web demo (pretrained video model + optional comparison) — the deployed app
 checkpoints/                 best_model.pth / last_model.pth
@@ -192,10 +193,31 @@ python -m src.inference --video path/to/clip.mp4 --checkpoint checkpoints/best_m
 ## Demo
 
 ```bash
-python app.py
+python app.py                 # Gradio UI (our own model)
+streamlit run streamlit_app.py  # Streamlit UI (recommended — pretrained video model + Q&A)
 ```
 
-Opens a Gradio UI: upload a video, see the sampled frames, get the generated caption.
+Opens a UI: upload a video, see the sampled frames, get the generated caption.
+
+## Ask about people & objects (Video Q&A)
+
+The Streamlit app also lets you type a free-form question about who or what is in
+the video (`src/video_qa.py`, using the pretrained `Salesforce/blip-vqa-base` model).
+The question is asked against 5 frames spread across the clip and the most common
+answer is kept, which helps when a single frame doesn't show the thing being asked
+about.
+
+```bash
+python -m src.video_qa --video path/to/clip.mp4 --question "What is the person holding?"
+```
+
+**Be honest about its limits:** this is a single pretrained model's best guess, not
+a guarantee. In live testing it correctly answered "jumping" for what a person was
+doing on a trampoline, and "dancing" for a group of women — but answered "pool"
+instead of "trampoline" when asked what object the person was using, and said "4"
+instead of "3" when asked to count people. It's noticeably better at actions than
+at precise object identification or counting — a known limitation of this class of
+model, not a bug in the integration.
 
 ## Hardware notes
 
