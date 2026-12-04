@@ -29,93 +29,199 @@ CHECKPOINT = "checkpoints/best_model.pth"
 CHECKPOINT_URL = "https://github.com/laraibjutt071/video-captioning/releases/download/v1.0/best_model.pth"
 
 # ----------------------------------------------------------------------------
-# Styling
+# Styling — "midnight aurora" premium dark theme
 # ----------------------------------------------------------------------------
 st.markdown(
     """
     <style>
-    .stApp { background: #0e1117; }
+    @import url('https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap');
 
+    html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
+
+    .stApp {
+        background:
+            radial-gradient(circle at 15% 0%, rgba(139, 92, 246, 0.16) 0%, transparent 45%),
+            radial-gradient(circle at 85% 15%, rgba(34, 211, 238, 0.12) 0%, transparent 45%),
+            #06070b;
+    }
+
+    section[data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #0b0d14 0%, #080910 100%);
+        border-right: 1px solid rgba(255,255,255,0.06);
+    }
+
+    /* ---------- Hero ---------- */
     .hero {
-        background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
-        padding: 2.2rem 2rem;
-        border-radius: 18px;
-        margin-bottom: 1.6rem;
-        box-shadow: 0 8px 24px rgba(37, 117, 252, 0.25);
+        position: relative;
+        background: linear-gradient(135deg, rgba(139,92,246,0.18) 0%, rgba(34,211,238,0.14) 100%);
+        border: 1px solid rgba(255,255,255,0.09);
+        padding: 2.6rem 2.4rem;
+        border-radius: 22px;
+        margin-bottom: 1.8rem;
+        box-shadow: 0 20px 60px -20px rgba(139, 92, 246, 0.35), inset 0 1px 0 rgba(255,255,255,0.06);
+        backdrop-filter: blur(16px);
+        overflow: hidden;
+        animation: fadeIn 0.6s ease-out;
+    }
+    .hero::before {
+        content: "";
+        position: absolute;
+        inset: -2px;
+        border-radius: 22px;
+        padding: 1px;
+        background: linear-gradient(135deg, rgba(139,92,246,0.7), rgba(34,211,238,0.5), transparent 60%);
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask-composite: exclude;
+        pointer-events: none;
+    }
+    .eyebrow {
+        display: inline-block;
+        color: #c4b5fd;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        background: rgba(139, 92, 246, 0.14);
+        border: 1px solid rgba(139, 92, 246, 0.35);
+        padding: 0.3rem 0.75rem;
+        border-radius: 999px;
+        margin-bottom: 0.9rem;
     }
     .hero h1 {
-        color: #ffffff;
-        font-size: 2.1rem;
+        font-family: 'Sora', sans-serif;
+        background: linear-gradient(100deg, #ffffff 20%, #c4b5fd 55%, #67e8f9 90%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        font-size: 2.6rem;
         font-weight: 800;
         margin: 0;
-        letter-spacing: -0.5px;
+        letter-spacing: -1px;
+        line-height: 1.15;
     }
     .hero p {
-        color: rgba(255,255,255,0.88);
-        font-size: 1.02rem;
-        margin: 0.4rem 0 0 0;
+        color: rgba(255,255,255,0.72);
+        font-size: 1.05rem;
+        margin: 0.7rem 0 0 0;
+        max-width: 640px;
+        line-height: 1.55;
     }
 
+    /* ---------- Metric cards ---------- */
     .metric-card {
-        background: #1a1d29;
-        border: 1px solid #2a2e3f;
-        border-radius: 14px;
-        padding: 1rem 1.2rem;
+        background: rgba(255,255,255,0.035);
+        border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 16px;
+        padding: 1.1rem 1.2rem;
         text-align: center;
+        backdrop-filter: blur(10px);
+        transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .metric-card:hover {
+        transform: translateY(-4px);
+        border-color: rgba(139, 92, 246, 0.45);
+        box-shadow: 0 12px 30px -10px rgba(139, 92, 246, 0.35);
     }
     .metric-card .value {
-        font-size: 1.6rem;
-        font-weight: 800;
-        color: #6ea8fe;
+        font-family: 'Sora', sans-serif;
+        font-size: 1.5rem;
+        font-weight: 700;
+        background: linear-gradient(100deg, #c4b5fd, #67e8f9);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
     }
     .metric-card .label {
-        font-size: 0.78rem;
-        color: #9aa0ad;
+        font-size: 0.74rem;
+        color: #9099ab;
         text-transform: uppercase;
-        letter-spacing: 0.06em;
-        margin-top: 0.2rem;
+        letter-spacing: 0.07em;
+        margin-top: 0.3rem;
+        font-weight: 500;
     }
 
+    /* ---------- Caption cards ---------- */
     .caption-box {
-        background: linear-gradient(135deg, #1a1d29 0%, #212637 100%);
-        border: 1px solid #2f3447;
-        border-left: 5px solid #2575fc;
-        border-radius: 14px;
-        padding: 1.4rem 1.6rem;
-        margin-top: 0.6rem;
+        position: relative;
+        background: linear-gradient(145deg, rgba(139,92,246,0.10) 0%, rgba(20,22,32,0.6) 60%);
+        border: 1px solid rgba(139, 92, 246, 0.35);
+        border-radius: 18px;
+        padding: 1.6rem 1.8rem;
+        margin-top: 0.7rem;
+        box-shadow: 0 16px 40px -18px rgba(139, 92, 246, 0.4);
+        backdrop-filter: blur(10px);
+        animation: fadeIn 0.5s ease-out;
     }
     .caption-box.secondary {
-        border-left: 5px solid #6b7280;
-        opacity: 0.92;
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(255,255,255,0.10);
+        box-shadow: none;
     }
     .caption-box .tag {
-        color: #6ea8fe;
-        font-size: 0.75rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        color: #d8b4fe;
+        font-size: 0.72rem;
         font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.08em;
-        margin-bottom: 0.4rem;
+        letter-spacing: 0.1em;
+        margin-bottom: 0.6rem;
+        background: rgba(139, 92, 246, 0.15);
+        padding: 0.25rem 0.65rem;
+        border-radius: 999px;
     }
-    .caption-box.secondary .tag { color: #9aa0ad; }
+    .caption-box.secondary .tag { color: #9aa0ad; background: rgba(255,255,255,0.06); }
     .caption-box .text {
-        color: #f1f3f6;
-        font-size: 1.35rem;
-        font-weight: 600;
-        line-height: 1.4;
+        font-family: 'Sora', sans-serif;
+        color: #f5f3ff;
+        font-size: 1.4rem;
+        font-weight: 700;
+        line-height: 1.45;
+        letter-spacing: -0.2px;
     }
-    .caption-box.secondary .text { font-size: 1.1rem; font-weight: 500; }
+    .caption-box.secondary .text { font-size: 1.08rem; font-weight: 600; color: #e5e7eb; }
+
+    /* ---------- Section headers ---------- */
+    .section-label {
+        font-family: 'Sora', sans-serif;
+        font-weight: 700;
+        font-size: 1.02rem;
+        color: #f1f3f6;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 0.6rem;
+    }
 
     .footer {
         text-align: center;
         color: #6b7280;
         font-size: 0.82rem;
-        margin-top: 2.5rem;
-        padding-top: 1rem;
-        border-top: 1px solid #2a2e3f;
+        margin-top: 2.8rem;
+        padding-top: 1.2rem;
+        border-top: 1px solid rgba(255,255,255,0.08);
     }
 
     section[data-testid="stFileUploaderDropzone"] {
-        border-radius: 14px;
+        border-radius: 16px;
+        border: 1.5px dashed rgba(139, 92, 246, 0.4) !important;
+        background: rgba(139, 92, 246, 0.04) !important;
+        transition: border-color 0.2s ease;
+    }
+    section[data-testid="stFileUploaderDropzone"]:hover {
+        border-color: rgba(139, 92, 246, 0.8) !important;
+    }
+
+    div[data-testid="stImage"] img {
+        border-radius: 10px;
+        border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
     }
     </style>
     """,
@@ -179,7 +285,8 @@ with st.sidebar:
 st.markdown(
     """
     <div class="hero">
-        <h1>🎬 AI Video Captioning</h1>
+        <span class="eyebrow">✦ Transfer-learning powered</span>
+        <h1>AI Video Captioning</h1>
         <p>Upload a short video clip and watch a deep learning model describe what's happening — understanding motion across frames, not just a single picture.</p>
     </div>
     """,
@@ -188,10 +295,10 @@ st.markdown(
 
 col_metrics = st.columns(4)
 metric_values = [
-    ("MSR-VTT", "Pretraining dataset"),
-    ("Video", "Understands motion, not just frames"),
-    ("1,575", "Our own model's training videos"),
-    ("8-20", "Frames analyzed per clip"),
+    ("🎞️ MSR-VTT", "Pretraining dataset"),
+    ("🧠 Video-aware", "Understands motion, not just frames"),
+    ("📼 1,575", "Our own model's training videos"),
+    ("⚡ 8–20", "Frames analyzed per clip"),
 ]
 for col, (val, label) in zip(col_metrics, metric_values):
     col.markdown(
@@ -204,7 +311,7 @@ st.write("")
 left, right = st.columns([1, 1.15], gap="large")
 
 with left:
-    st.markdown("#### 📤 Upload a video")
+    st.markdown('<div class="section-label">📤 Upload a video</div>', unsafe_allow_html=True)
     uploaded = st.file_uploader(
         "Drop an .mp4, .avi, .mov or .mkv clip",
         type=["mp4", "avi", "mov", "mkv"],
@@ -214,7 +321,7 @@ with left:
         st.video(uploaded)
 
 with right:
-    st.markdown("#### 🖼️ Sampled frames & caption")
+    st.markdown('<div class="section-label">🖼️ Sampled frames &amp; caption</div>', unsafe_allow_html=True)
     result_placeholder = st.empty()
     if uploaded is None:
         result_placeholder.info("Upload a video on the left to see results here.")
